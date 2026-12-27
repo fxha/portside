@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rust libraries in Portside</title>
+<style>
+body { max-width: 50rem; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; line-height: 1.5; }
+section { margin-top: 2rem; border-top: 1px solid #999; }
+pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Rust libraries in Portside</h1>
+<p>Portside for Linux, macOS and Windows contains these libraries. Each link leads to the exact version with its source code.</p>
+{{#each licenses}}
+<section>
+<h2>{{name}}</h2>
+<ul>
+{{#each used_by}}
+<li><a href="https://crates.io/crates/{{crate.name}}/{{crate.version}}">{{crate.name}} {{crate.version}}</a>{{#unless ../source_path}}{{#if crate.authors}}, by {{#each crate.authors}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}{{/if}}{{/unless}}</li>
+{{/each}}
+</ul>
+{{#unless source_path}}
+<p>These libraries come without a license file of their own, so this is the standard text.</p>
+{{/unless}}
+<pre>{{text}}</pre>
+</section>
+{{/each}}
+</body>
+</html>

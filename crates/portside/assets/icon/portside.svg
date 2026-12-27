@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Portside</title>
+  <rect width="128" height="128" rx="28" fill="#1F2226"/>
+  <path d="M45 96V33H65A22 22 0 0 1 65 77H45" fill="none" stroke="#ECEEF0" stroke-width="13" stroke-linejoin="round"/>
+  <circle cx="45" cy="98" r="13" fill="#ECEEF0"/>
+  <circle cx="87" cy="55" r="17" fill="#F05032" stroke="#1F2226" stroke-width="6"/>
+</svg>

@@ -1,0 +1,180 @@
+# Builds the version in Cargo.toml and creates a draft release with it.
+# The programs are not signed. Publishing the draft creates the tag.
+name: Release
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.100"
+
+defaults:
+  run:
+    # Also on Windows.
+    shell: bash
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+      - name: Check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "portside") | .version')
+          # Finds all tags that start like this one.
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
+          if grep -qxF "refs/tags/v$version" <<<"$tags"; then
+            echo "::error::Version $version is already released. Raise the version in Cargo.toml first."
+            exit 1
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+      - name: Install cargo-about
+        run: cargo install --locked --features cli cargo-about@0.9.3
+
+      - name: Collect the licenses
+        run: .github/scripts/collect-licenses.sh licenses
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: licenses
+          path: licenses
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build for ${{ matrix.name }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          # Not the newest Ubuntu, so that the program also starts on older systems.
+          - name: Linux
+            runner: ubuntu-24.04
+            platform: linux-x64
+          - name: macOS
+            runner: macos-26
+            platform: macos-arm64
+          - name: Windows
+            runner: windows-2025
+            platform: windows-x64
+    env:
+      FOLDER: portside-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}
+      # Otherwise the program needs the Visual C++ Redistributable, which not every computer has.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libfontconfig-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+      - name: Build
+        run: cargo build --release --locked -p portside
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: licenses
+          path: ${{ env.FOLDER }}/licenses
+
+      - name: Create the archive
+        env:
+          # Keeps tar on macOS from adding files with its own metadata.
+          COPYFILE_DISABLE: 1
+        run: |
+          cp LICENSE "$FOLDER"
+          if [[ $RUNNER_OS == Windows ]]; then
+            cp target/release/portside.exe "$FOLDER"
+            7z a "$FOLDER.zip" "$FOLDER"
+          else
+            cp target/release/portside "$FOLDER"
+            tar -czf "$FOLDER.tar.gz" "$FOLDER"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.FOLDER }}
+          path: ${{ env.FOLDER }}.*
+          if-no-files-found: error
+          retention-days: 7
+          # Already compressed.
+          compression-level: 0
+
+  release:
+    name: Create the draft
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: portside-*
+          path: archives
+          merge-multiple: true
+
+      - name: Create or update the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          cat >notes.md <<'EOF'
+          ## Start Portside
+
+          Unpack the archive and start the program inside. It is not signed, so your system may warn you the first time.
+
+          - **Linux (x64):** Needs glibc 2.39 or later and `libxkbcommon-x11`.
+          - **macOS (ARM):** Run `xattr -d com.apple.quarantine portside` in the unpacked folder once, then `./portside`.
+          - **Windows (x64):** If a blue window appears, choose "More info", then "Run anyway".
+          EOF
+
+          draft=$(gh api --paginate "repos/$GH_REPO/releases" |
+            jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .draft')
+          case $draft in
+            "")
+              gh release create "$tag" archives/* --draft --target "$GITHUB_SHA" \
+                --title "Portside $VERSION" --notes-file notes.md
+              ;;
+            true)
+              # Keeps the title and the notes, which may have been edited.
+              gh release upload "$tag" archives/* --clobber
+              gh release edit "$tag" --target "$GITHUB_SHA"
+              ;;
+            *)
+              echo "::error::Version $VERSION was released in the meantime."
+              exit 1
+              ;;
+          esac
