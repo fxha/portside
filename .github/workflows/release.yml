@@ -115,11 +115,20 @@ jobs:
           cp LICENSE "$FOLDER"
           if [[ $RUNNER_OS == Windows ]]; then
             cp target/release/portside.exe "$FOLDER"
-            7z a "$FOLDER.zip" "$FOLDER"
+            archive=$FOLDER.zip
+            7z a "$archive" "$FOLDER"
           else
             cp target/release/portside "$FOLDER"
-            tar -czf "$FOLDER.tar.gz" "$FOLDER"
+            archive=$FOLDER.tar.gz
+            tar -czf "$archive" "$FOLDER"
           fi
+          # Not every version of macOS has sha256sum.
+          if [[ $RUNNER_OS == macOS ]]; then
+            shasum -a 256 "$archive" >"$archive.sha256"
+          else
+            sha256sum "$archive" >"$archive.sha256"
+          fi
+          cat "$archive.sha256"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -137,12 +146,21 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: portside-*
           path: archives
           merge-multiple: true
+
+      - name: Attest the archives
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            archives/*.tar.gz
+            archives/*.zip
 
       - name: Create or update the draft
         env:
@@ -159,6 +177,16 @@ jobs:
           - **Linux (x64):** Needs glibc 2.39 or later and `libxkbcommon-x11`.
           - **macOS (ARM):** Run `xattr -d com.apple.quarantine portside` in the unpacked folder once, then `./portside`.
           - **Windows (x64):** If a blue window appears, choose "More info", then "Run anyway".
+
+          ## Check your download
+
+          Each archive has a `.sha256` file. Verify the SHA256 checksum with both in the same folder:
+
+          - **Linux:** `sha256sum -c <archive>.sha256`
+          - **macOS:** `shasum -a 256 -c <archive>.sha256`
+          - **Windows:** Compare the output of `certutil -hashfile <archive> SHA256` with the file.
+
+          Run `gh attestation verify <archive> -R fxha/portside` to check that an archive was built by this repository.
           EOF
 
           draft=$(gh api --paginate "repos/$GH_REPO/releases" |
