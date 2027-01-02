@@ -61,7 +61,7 @@ mod tests {
             assert_eq!(icon.get_pixel(corner.0, corner.1).0[3], 0);
         }
         assert_eq!(icon.get_pixel(64, 8).0, [0x1F, 0x22, 0x26, 0xFF]);
-        assert_eq!(icon.get_pixel(45, 60).0, [0xEC, 0xEE, 0xF0, 0xFF]);
-        assert_eq!(icon.get_pixel(87, 55).0, [0xF0, 0x50, 0x32, 0xFF]);
+        assert_eq!(icon.get_pixel(42, 95).0, [0xEC, 0xEE, 0xF0, 0xFF]);
+        assert_eq!(icon.get_pixel(64, 52).0, [0xF0, 0x50, 0x32, 0xFF]);
     }
 }

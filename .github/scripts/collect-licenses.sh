@@ -16,7 +16,7 @@ cargo fetch --locked
 # Fails if a library has a license that about.toml does not accept.
 cargo about generate --offline --locked --fail \
     --manifest-path crates/portside/Cargo.toml --config about.toml \
-    --output-file "$out/rust-libraries.html" about.hbs
+    --output-file "$out/third-party-licenses.html" about.hbs
 
 # Name, version and folder of every library in Cargo.lock.
 libraries=$(cargo metadata --offline --locked --format-version 1 |

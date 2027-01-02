@@ -2,6 +2,7 @@
 # See .github/scripts/collect-licenses.sh.
 
 targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
 ignore-dev-dependencies = true
 # Portside itself has its own LICENSE file in the archive.
 private = { ignore = true }
